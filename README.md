@@ -8,6 +8,8 @@
 
 - 从 `.env` 读取 Fish Audio 配置和自定义音色目录。
 - 通过音色名称、名称片段或 32 位 `reference_id` 选择音色。
+- 支持搜索 Fish Audio 公开音色库，并把选中的音色一键收录进 `REFERENCE_LIST`。
+
 - 支持多说话人音色数组和 `<|speaker:N|>` 标记。
 - 支持 `[happy]`、`[whispering]`、`[laughing]` 等情绪、语气和音效标签。
 - `lint` 命令在发起请求前检查常见脚本问题，不消耗 API 额度。
@@ -52,6 +54,9 @@ SHARE=0
 | 配置项                   | 说明                                                        |
 | ------------------------ | ----------------------------------------------------------- |
 | `MODEL`                | 模型名，例如 `s2.1-pro-free`、`s2.1-pro` 或 `drama-3` |
+| `TTS_URL` | 可选。留空用官方 `https://api.fish.audio/v1/tts`，可填自建反代 |
+| `SEARCH_URL` | 可选。留空由 `TTS_URL` 推导（`/v1/tts` → `/model`） |
+
 | `API_KEY`              | Fish Audio API Key（敏感信息，禁止提交）                    |
 | `REFERENCE_LIST`       | JSON 格式的音色目录：ID、名称、描述和标签                   |
 | `VOICE_1`、`VOICE_2` | `REFERENCE_LIST` 的可选替代写法：`id                      |
@@ -129,10 +134,63 @@ python scripts\fish_core.py say --text-file script.txt --voice "旁白" --dry-ru
 # 生成时保存同名文本脚本
 python scripts\fish_core.py say --text-file script.txt --name episode-01 --keep-script
 
+# 搜库并收录音色
+python scripts\fish_core.py search "御姐" --size 10
+python scripts\fish_core.py add "御姐" --pick 3 --name "御姐音"
+
+
 # 覆盖 .env 的分享选项
 python scripts\fish_core.py say "你好" --no-share
 python scripts\fish_core.py say "你好" --share
 ```
+
+## 搜索与收录音色
+
+### 搜索公开音色库
+
+```powershell
+python scripts\fish_core.py search "御姐" --size 5 --language zh
+python scripts\fish_core.py search "narration" --sort score --json
+```
+
+返回表格包含名称、`reference_id`、使用量、点赞、语言和描述：
+
+```text
+| # | 名称 | reference_id | 用量 | 赞 | 语言 | 描述 |
+| 1 | AD学姐 | `7f92f8afb8ec43bf81429cc1c9199cb1` | 507,411 | 5,007 | zh | ... |
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `--size` | 每页条数，默认 10，最大 100 |
+| `--page` | 页码，默认 1；没搜到就换词或翻页 |
+| `--sort` | `task_count`（默认，按使用量）或 `score`（推荐分） |
+| `--language` | 语言过滤，如 `zh`、`en`、`ja` |
+| `--self` | 只搜自己库里的音色，需要 API Key |
+
+搜索按标题匹配，不需要 API Key。
+
+> **注意：** `title` 是模糊匹配。搜不到时接口不会返回空，而是给出一批无关音色。`search` 会按标题、描述和标签做命中判定，只展示真正相关的条目；全不相关时会明确提示，并附上少量模糊结果供参考。搜索不需要 API Key。
+
+
+### 收录到本地音色目录
+
+```powershell
+# 取搜索结果里第 3 条
+python scripts\fish_core.py add "御姐" --pick 3 --name "御姐音" --desc "中文御姐/ASMR"
+
+# 也可以直接给 32 位 ID
+python scripts\fish_core.py add c028181136d145a5b335c3c5c8f6d61f --name "御姐音"
+```
+
+`add` 只会往 `REFERENCE_LIST` 追加新条目，保留原有缩进、注释、BOM 与换行符；同一个 ID 重复收录会被跳过（`action: "exists"`）。不传 `--name`／`--desc` 时用音色标题和官方描述。
+
+收录后跑一次 `voices` 确认：
+
+```powershell
+python scripts\fish_core.py voices
+```
+
 
 ## 情绪与多说话人
 
